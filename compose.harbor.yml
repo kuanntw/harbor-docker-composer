@@ -1,0 +1,116 @@
+name: ${COMPOSE_PROJECT_NAME:-app}
+
+services:
+  app:
+    image: ${HARBOR_REGISTRY:?set HARBOR_REGISTRY}/${HARBOR_PROJECT:?set HARBOR_PROJECT}/app:${RELEASE_TAG:?set RELEASE_TAG}
+    restart: unless-stopped
+    environment: &app-env
+      APP_ENV: ${APP_ENV:-production}
+      APP_DEBUG: ${APP_DEBUG:-false}
+      APP_KEY: ${APP_KEY:?set APP_KEY}
+      DB_HOST: ${DB_HOST:-db}
+      DB_PORT: ${DB_PORT:-3306}
+      DB_DATABASE: ${DB_DATABASE:?set DB_DATABASE}
+      DB_USERNAME: ${DB_USERNAME:?set DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      QUEUE_CONNECTION: ${QUEUE_CONNECTION:-database}
+      MONITOR_TOKEN: ${MONITOR_TOKEN:?set MONITOR_TOKEN}
+    volumes:
+      - app-storage:/var/www/html/storage
+      - ./runtime:/var/www/html/runtime
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    image: ${HARBOR_REGISTRY:?set HARBOR_REGISTRY}/${HARBOR_PROJECT:?set HARBOR_PROJECT}/nginx:${RELEASE_TAG:?set RELEASE_TAG}
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8080}:80"
+    volumes:
+      - ./runtime/logs/web:/var/log/nginx
+    depends_on:
+      - app
+
+  queue:
+    image: ${HARBOR_REGISTRY:?set HARBOR_REGISTRY}/${HARBOR_PROJECT:?set HARBOR_PROJECT}/app:${RELEASE_TAG:?set RELEASE_TAG}
+    restart: unless-stopped
+    command: ["php", "artisan", "queue:work", "--tries=3", "--sleep=3"]
+    environment: *app-env
+    volumes:
+      - app-storage:/var/www/html/storage
+      - ./runtime:/var/www/html/runtime
+    depends_on:
+      db:
+        condition: service_healthy
+
+  scheduler:
+    image: ${HARBOR_REGISTRY:?set HARBOR_REGISTRY}/${HARBOR_PROJECT:?set HARBOR_PROJECT}/app:${RELEASE_TAG:?set RELEASE_TAG}
+    restart: unless-stopped
+    command: ["php", "artisan", "schedule:work"]
+    environment: *app-env
+    volumes:
+      - app-storage:/var/www/html/storage
+      - ./runtime:/var/www/html/runtime
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: ${HARBOR_REGISTRY:?set HARBOR_REGISTRY}/${HARBOR_PROJECT:?set HARBOR_PROJECT}/db:${RELEASE_TAG:?set RELEASE_TAG}
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: ${DB_DATABASE:?set DB_DATABASE}
+      MARIADB_USER: ${DB_USERNAME:?set DB_USERNAME}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD}
+    volumes:
+      - ./runtime/db:/var/lib/mysql
+      - ./runtime/binlog:/var/lib/mysql-binlog
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb-admin ping -h 127.0.0.1 -uroot -p$$MARIADB_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  backup:
+    image: ${HARBOR_REGISTRY:?set HARBOR_REGISTRY}/${HARBOR_PROJECT:?set HARBOR_PROJECT}/backup:${RELEASE_TAG:?set RELEASE_TAG}
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_DATABASE: ${DB_DATABASE:?set DB_DATABASE}
+      DB_USERNAME: ${DB_USERNAME:?set DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      DB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?set DB_ROOT_PASSWORD}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+    volumes:
+      - ./runtime/backups:/backups
+      - ./runtime/binlog:/var/lib/mysql-binlog:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  monitor:
+    image: ${HARBOR_REGISTRY:?set HARBOR_REGISTRY}/${HARBOR_PROJECT:?set HARBOR_PROJECT}/monitor:${RELEASE_TAG:?set RELEASE_TAG}
+    restart: unless-stopped
+    environment:
+      MONITOR_API_URL: http://web/health
+      MONITOR_TOKEN: ${MONITOR_TOKEN:?set MONITOR_TOKEN}
+    volumes:
+      - ./runtime/alerts:/alerts
+    depends_on:
+      - web
+
+  logrotate:
+    image: ${HARBOR_REGISTRY:?set HARBOR_REGISTRY}/${HARBOR_PROJECT:?set HARBOR_PROJECT}/logrotate:${RELEASE_TAG:?set RELEASE_TAG}
+    restart: unless-stopped
+    environment:
+      LOGROTATE_INTERVAL_SECONDS: ${LOGROTATE_INTERVAL_SECONDS:-86400}
+    volumes:
+      - ./runtime/logs:/logs
+      - ./runtime/logrotate:/var/lib/logrotate
+
+volumes:
+  app-storage:
