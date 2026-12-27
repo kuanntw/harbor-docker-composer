@@ -1,0 +1,35 @@
+name: Container logging validation
+on:
+  pull_request:
+  push:
+    branches: [master]
+permissions:
+  contents: read
+jobs:
+  logging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Validate default logging on both templates
+        run: |
+          python3 scripts/check-logging.py -f compose.harbor.yml --env-file .env.example
+          python3 scripts/check-logging.py -f compose.dev.yml
+      - name: Validate JSON collector override on both templates
+        env:
+          DOCKER_LOG_DRIVER: json-file
+          DOCKER_LOG_MAX_SIZE: 10m
+          DOCKER_LOG_MAX_FILE: "3"
+        run: |
+          python3 scripts/check-logging.py -f compose.harbor.yml --env-file .env.example
+          python3 scripts/check-logging.py -f compose.dev.yml
+      - name: Reject unlimited retention
+        env:
+          DOCKER_LOG_MAX_SIZE: "-1"
+        run: |
+          if python3 scripts/check-logging.py -f compose.dev.yml; then
+            echo "Invalid unlimited retention unexpectedly passed" >&2
+            exit 1
+          fi
+      - name: Isolated runtime rotation smoke test
+        run: python3 scripts/smoke-logging.py

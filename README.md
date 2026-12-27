@@ -139,6 +139,12 @@ scheduler
 
 避免不同服務執行不同版本程式。
 
+### Docker Container 日誌容量
+
+開發與正式環境的所有服務皆設定 Docker stdout/stderr 輪替：預設 `local` driver、每份 `20m`、保留 `5` 份（每個容器約 100 MB 未壓縮日誌，不含其他檔案及額外開銷）。若現有收集器需要 JSON 格式，可設定 `DOCKER_LOG_DRIVER=json-file`，保留相同輪替上限。
+
+這與 `runtime/logs` 的應用程式 logrotate 不同。長期稽核日誌須獨立保存；不得直接操作 Docker 管理的日誌檔案。
+
 ### Scheduler 保持單一 Leader
 
 Queue Worker 可以水平擴充：
@@ -282,9 +288,10 @@ harbor.example.com/platform/logrotate:2026.09.30-a1b2c3d
 
 # Deploy
 
-Production Host：
+Production Host（先以 Docker Compose v2、Python 3 執行唯讀日誌檢查）：
 
 ```bash
+python3 scripts/check-logging.py -f compose.harbor.yml --env-file .env
 ./deploy.sh
 ```
 
@@ -313,6 +320,8 @@ php artisan migrate --force
 ```
 
 其他 Framework 可修改 `deploy.sh`。
+
+僅調整現有服務的 logging 時，不要直接執行包含 migration、DB 啟動的完整 deploy.sh；請依 [Operations runbook](references/operations.md#container-logging-and-rotation) 規劃逐服務換版，既有容器不會自動取得新設定。
 
 ---
 
@@ -536,6 +545,15 @@ Environment interpolation
 Service wiring
 Volume declaration
 Image declaration
+```
+
+另外驗證所有服務的生效日誌設定（需 Compose v2 和 Python 3）：
+
+```bash
+python3 scripts/check-logging.py -f compose.harbor.yml --env-file .env.example
+python3 scripts/check-logging.py -f compose.dev.yml
+# 僅限隔離測試主機，不會啟動專案服務
+python3 scripts/smoke-logging.py
 ```
 
 仍需另外測試：

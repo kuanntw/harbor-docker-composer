@@ -1,7 +1,15 @@
 name: ${COMPOSE_PROJECT_NAME:-app-dev}
 
+# Docker-managed stdout/stderr; separate from mounted application log files.
+x-container-logging: &container-logging
+  driver: "${DOCKER_LOG_DRIVER:-local}"
+  options:
+    max-size: "${DOCKER_LOG_MAX_SIZE:-20m}"
+    max-file: "${DOCKER_LOG_MAX_FILE:-5}"
+
 services:
   app:
+    logging: *container-logging
     build:
       context: ${APP_CONTEXT:-..}
       dockerfile: ${APP_DOCKERFILE:-docker/php/Dockerfile}
@@ -23,6 +31,7 @@ services:
         condition: service_healthy
 
   web:
+    logging: *container-logging
     build:
       context: ${APP_CONTEXT:-..}
       dockerfile: ${WEB_DOCKERFILE:-docker/nginx/Dockerfile}
@@ -34,6 +43,7 @@ services:
       - app
 
   queue:
+    logging: *container-logging
     build:
       context: ${APP_CONTEXT:-..}
       dockerfile: ${APP_DOCKERFILE:-docker/php/Dockerfile}
@@ -56,6 +66,7 @@ services:
         condition: service_healthy
 
   scheduler:
+    logging: *container-logging
     build:
       context: ${APP_CONTEXT:-..}
       dockerfile: ${APP_DOCKERFILE:-docker/php/Dockerfile}
@@ -78,6 +89,7 @@ services:
         condition: service_healthy
 
   db:
+    logging: *container-logging
     image: mariadb:11.4
     environment:
       MARIADB_DATABASE: ${DB_DATABASE:-app}

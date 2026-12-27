@@ -10,6 +10,7 @@
 | Database | disposable or isolated volume | host-attached persistent volume with binlog |
 | Scheduler | one local process | one leader per deployment |
 | Backup | optional test backup | scheduled backup, retention, verification, restore drill |
+| Container stdout/stderr | bounded local logging, default 20m × 5 | same default; use bounded json-file if collector requires it |
 | Secrets | local uncommitted `.env` | secret manager or protected host env file |
 
 ## Image set
