@@ -1,7 +1,15 @@
 name: ${COMPOSE_PROJECT_NAME:-app}
 
+# Docker-managed stdout/stderr; separate from mounted application log files.
+x-container-logging: &container-logging
+  driver: "${DOCKER_LOG_DRIVER:-local}"
+  options:
+    max-size: "${DOCKER_LOG_MAX_SIZE:-20m}"
+    max-file: "${DOCKER_LOG_MAX_FILE:-5}"
+
 services:
   app:
+    logging: *container-logging
     image: ${HARBOR_REGISTRY:?set HARBOR_REGISTRY}/${HARBOR_PROJECT:?set HARBOR_PROJECT}/app:${RELEASE_TAG:?set RELEASE_TAG}
     restart: unless-stopped
     environment: &app-env
@@ -23,6 +31,7 @@ services:
         condition: service_healthy
 
   web:
+    logging: *container-logging
     image: ${HARBOR_REGISTRY:?set HARBOR_REGISTRY}/${HARBOR_PROJECT:?set HARBOR_PROJECT}/nginx:${RELEASE_TAG:?set RELEASE_TAG}
     restart: unless-stopped
     ports:
@@ -33,6 +42,7 @@ services:
       - app
 
   queue:
+    logging: *container-logging
     image: ${HARBOR_REGISTRY:?set HARBOR_REGISTRY}/${HARBOR_PROJECT:?set HARBOR_PROJECT}/app:${RELEASE_TAG:?set RELEASE_TAG}
     restart: unless-stopped
     command: ["php", "artisan", "queue:work", "--tries=3", "--sleep=3"]
@@ -45,6 +55,7 @@ services:
         condition: service_healthy
 
   scheduler:
+    logging: *container-logging
     image: ${HARBOR_REGISTRY:?set HARBOR_REGISTRY}/${HARBOR_PROJECT:?set HARBOR_PROJECT}/app:${RELEASE_TAG:?set RELEASE_TAG}
     restart: unless-stopped
     command: ["php", "artisan", "schedule:work"]
@@ -57,6 +68,7 @@ services:
         condition: service_healthy
 
   db:
+    logging: *container-logging
     image: ${HARBOR_REGISTRY:?set HARBOR_REGISTRY}/${HARBOR_PROJECT:?set HARBOR_PROJECT}/db:${RELEASE_TAG:?set RELEASE_TAG}
     restart: unless-stopped
     environment:
@@ -74,6 +86,7 @@ services:
       retries: 12
 
   backup:
+    logging: *container-logging
     image: ${HARBOR_REGISTRY:?set HARBOR_REGISTRY}/${HARBOR_PROJECT:?set HARBOR_PROJECT}/backup:${RELEASE_TAG:?set RELEASE_TAG}
     restart: unless-stopped
     environment:
@@ -93,6 +106,7 @@ services:
         condition: service_healthy
 
   monitor:
+    logging: *container-logging
     image: ${HARBOR_REGISTRY:?set HARBOR_REGISTRY}/${HARBOR_PROJECT:?set HARBOR_PROJECT}/monitor:${RELEASE_TAG:?set RELEASE_TAG}
     restart: unless-stopped
     environment:
@@ -104,6 +118,7 @@ services:
       - web
 
   logrotate:
+    logging: *container-logging
     image: ${HARBOR_REGISTRY:?set HARBOR_REGISTRY}/${HARBOR_PROJECT:?set HARBOR_PROJECT}/logrotate:${RELEASE_TAG:?set RELEASE_TAG}
     restart: unless-stopped
     environment:
